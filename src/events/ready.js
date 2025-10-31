@@ -12,7 +12,7 @@ module.exports = async client => {
 
     client.user.setStatus("dnd");
     client.user.setActivity({
-        name: 'OwO 🧡 MED ile ilgileniyor',
+        name: 'OwO MED :( ',
         type: 4,
     });
 
