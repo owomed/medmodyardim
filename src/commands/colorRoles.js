@@ -1,81 +1,91 @@
 const { ActionRowBuilder, StringSelectMenuBuilder, SlashCommandBuilder } = require('discord.js');
 
+function buildColorRow() {
+    const roles = [
+        { label: 'Kırmızı', value: '1235226278311759883', emoji: '🔴' },
+        { label: 'Yeşil', value: '1235226195734429887', emoji: '🟢' },
+        { label: 'Mavi', value: '1235226003857735701', emoji: '🔵' },
+        { label: 'Sarı', value: '1235226369995051110', emoji: '🟡' },
+        { label: 'Kahverengi', value: '1235226635960324137', emoji: '🟤' },
+        { label: 'Siyah', value: '1235225883787132948', emoji: '⚫' },
+        { label: 'Beyaz', value: '1235225495663280139', emoji: '⚪' },
+        { label: 'Turuncu', value: '1235226529286586540', emoji: '🟠' },
+        { label: 'Mor', value: '1235226437552963624', emoji: '🟣' },
+        { label: 'Rolü Kaldır', value: 'clear', emoji: '🗑️' }
+    ];
+
+    return new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+            .setCustomId('colorSelect')
+            .setPlaceholder('Renkler')
+            .addOptions(roles)
+    );
+}
+
+async function safeEphemeral(interaction, content) {
+    if (interaction.deferred || interaction.replied) {
+        return interaction.followUp({ content, ephemeral: true }).catch(() => null);
+    }
+    return interaction.reply({ content, ephemeral: true }).catch(() => null);
+}
+
 module.exports = {
-    // Slash komutu için gerekli veri
     data: new SlashCommandBuilder()
         .setName('rol')
         .setDescription('Renk rolünüzü seçebileceğiniz menüyü gönderir.'),
 
-    // Prefix komutu için ad
     name: 'rol',
     aliases: ['colors', 'renkler'],
 
-    /**
-     * Hem prefix hem de slash komutları için ana işlevi çalıştırır.
-     * @param {import('discord.js').Interaction|import('discord.js').Message} interactionOrMessage
-     */
     async execute(interactionOrMessage) {
-        const roles = [
-            { label: 'Kırmızı', value: '1235226278311759883', emoji: '🔴' },
-            { label: 'Yeşil', value: '1235226195734429887', emoji: '🟢' },
-            { label: 'Mavi', value: '1235226003857735701', emoji: '🔵' },
-            { label: 'Sarı', value: '1235226369995051110', emoji: '🟡' },
-            { label: 'Kahverengi', value: '1235226635960324137', emoji: '🟤' },
-            { label: 'Siyah', value: '1235225883787132948', emoji: '⚫' },
-            { label: 'Beyaz', value: '1235225495663280139', emoji: '⚪' },
-            { label: 'Turuncu', value: '1235226529286586540', emoji: '🟠' },
-            { label: 'Mor', value: '1235226437552963624', emoji: '🟣' },
-            { label: 'Rolü Kaldır', value: 'clear', emoji: '🗑️' }
-        ];
+        const row = buildColorRow();
 
-        const roleOptions = roles.map(role => ({
-            label: role.label,
-            value: role.value,
-            emoji: role.emoji,
-        }));
-
-        const row = new ActionRowBuilder().addComponents(
-            new StringSelectMenuBuilder()
-                .setCustomId('colorSelect')
-                .setPlaceholder('Renkler')
-                .addOptions(roleOptions)
-        );
-
-        // Komutun türüne göre farklı yanıt ver
-        if (interactionOrMessage.isChatInputCommand()) {
-            await interactionOrMessage.reply({ content: 'Aşağıdaki menüden renk rolünüzü seçebilirsiniz 🌸', components: [row], ephemeral: false });
+        if (typeof interactionOrMessage.isChatInputCommand === 'function' && interactionOrMessage.isChatInputCommand()) {
+            await interactionOrMessage.reply({
+                content: 'Aşağıdaki menüden renk rolünüzü seçebilirsiniz 🌸',
+                components: [row],
+                ephemeral: false
+            });
         } else {
-            // Eğer bir mesajdan geliyorsa
-            await interactionOrMessage.channel.send({ content: 'Aşağıdaki menüden renk rolünüzü seçebilirsiniz 🌸', components: [row] });
+            await interactionOrMessage.channel.send({
+                content: 'Aşağıdaki menüden renk rolünüzü seçebilirsiniz 🌸',
+                components: [row]
+            });
         }
     },
-    
-    /**
-     * Slash komut etkileşimlerini işlemek için kullanılan metot.
-     * execute() metodunu çağırır.
-     * @param {import('discord.js').Interaction} interaction 
-     */
+
     async interact(interaction) {
         await this.execute(interaction);
     },
 
-    /**
-     * Renk rolü seçme menüsü etkileşimini işler.
-     * Bu metot, interactionCreate event'i tarafından çağrılacaktır.
-     * @param {import('discord.js').Client} client
-     * @param {import('discord.js').StringSelectMenuInteraction} interaction 
-     */
     async handleInteraction(client, interaction) {
-        const { values, member, guild } = interaction;
-        const selectedValue = values[0];
+        const selectedValue = interaction.values?.[0];
+        const guild = interaction.guild;
 
         if (!guild) {
             console.error('Guild bulunamadı');
-            await interaction.reply({ content: 'Bu etkileşim bir sunucuda yapılmalı.', ephemeral: true });
+            await safeEphemeral(interaction, 'Bu etkileşim bir sunucuda yapılmalı.');
             return;
         }
 
-        const allowedRoles = ['1242100437226881105', '1246385623980445756', '1238494451937054761', '1238464695300522117', '1238464471471620136', '1238463055583514654', '1238462654717235272', '1238462176633819158', '1238461730900676709', '1238461314406416424'];
+        const member = interaction.member ?? await guild.members.fetch(interaction.user.id).catch(() => null);
+        if (!member) {
+            await safeEphemeral(interaction, 'Üye bilgisi alınamadı.');
+            return;
+        }
+
+        // Aynı mesaj ve ActionRow üzerinde kalmak için etkileşimi sessizce güncelle
+        if (!interaction.deferred && !interaction.replied) {
+            await interaction.deferUpdate().catch(() => null);
+        }
+
+        const allowedRoles = [
+            '1242100437226881105', '1246385623980445756', '1238494451937054761',
+            '1238464695300522117', '1238464471471620136', '1238463055583514654',
+            '1238462654717235272', '1238462176633819158', '1238461730900676709',
+            '1238461314406416424'
+        ];
+
         const colorRoleMap = {
             '1235226278311759883': 'Kırmızı',
             '1235226195734429887': 'Yeşil',
@@ -89,15 +99,14 @@ module.exports = {
         };
 
         const hasAllowedRole = allowedRoles.some(roleID => member.roles.cache.has(roleID));
-
         if (!hasAllowedRole) {
-            await interaction.reply({ content: 'Bu işlemi yapabilmek için Booster veya Donor olmanız gerekiyor.', ephemeral: true });
+            await safeEphemeral(interaction, 'Bu işlemi yapabilmek için Booster veya Donor olmanız gerekiyor.');
             return;
         }
 
         const allColorRoles = Object.keys(colorRoleMap);
         const rolesToRemove = member.roles.cache.filter(role => allColorRoles.includes(role.id));
-        
+
         if (selectedValue === 'clear') {
             try {
                 if (rolesToRemove.size > 0) {
@@ -105,7 +114,7 @@ module.exports = {
                 }
             } catch (error) {
                 console.error(`Rol kaldırma hatası: ${error.message}`);
-                await interaction.reply({ content: 'Rol kaldırma işlemi sırasında bir hata oluştu.', ephemeral: true });
+                await safeEphemeral(interaction, 'Rol kaldırma işlemi sırasında bir hata oluştu.');
                 return;
             }
         } else {
@@ -115,10 +124,10 @@ module.exports = {
                 }
             } catch (error) {
                 console.error(`Rol ekleme hatası: ${error.message}`);
-                await interaction.reply({ content: 'Rol ekleme işlemi sırasında bir hata oluştu.', ephemeral: true });
+                await safeEphemeral(interaction, 'Rol ekleme işlemi sırasında bir hata oluştu.');
                 return;
             }
-            
+
             const otherColorRoles = rolesToRemove.filter(role => role.id !== selectedValue);
             try {
                 if (otherColorRoles.size > 0) {
@@ -126,11 +135,11 @@ module.exports = {
                 }
             } catch (error) {
                 console.error(`Rol kaldırma hatası: ${error.message}`);
-                await interaction.reply({ content: 'Diğer rolleri kaldırma işlemi sırasında bir hata oluştu.', ephemeral: true });
+                await safeEphemeral(interaction, 'Diğer rolleri kaldırma işlemi sırasında bir hata oluştu.');
                 return;
             }
         }
 
-        await interaction.reply({ content: 'Renk rolünüz güncellendi.', ephemeral: true });
+        await safeEphemeral(interaction, 'Renk rolünüz güncellendi.');
     },
 };
