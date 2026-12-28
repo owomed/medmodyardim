@@ -31,10 +31,10 @@ async function safeEphemeral(interaction, content) {
 
 module.exports = {
     data: new SlashCommandBuilder()
-        .setName('rol')
+        .setName('renkrol')
         .setDescription('Renk rolünüzü seçebileceğiniz menüyü gönderir.'),
 
-    name: 'rol',
+    name: 'renk',
     aliases: ['colors', 'renkler'],
 
     async execute(interactionOrMessage) {
