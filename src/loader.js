@@ -16,7 +16,17 @@ async function syncGlobalSlashCommands(slashCommands) {
         return;
     }
 
-    const body = slashCommands.map(cmd => cmd.data.toJSON());
+    const uniqueMap = new Map();
+    for (const cmd of slashCommands) {
+        const json = cmd.data.toJSON();
+        if (uniqueMap.has(json.name)) {
+            console.warn(`[UYARI] PUT öncesi tekrarlanan slash komut atlandı: /${json.name}`);
+            continue;
+        }
+        uniqueMap.set(json.name, json);
+    }
+
+    const body = Array.from(uniqueMap.values());
     const rest = new REST({ version: '10' }).setToken(token);
 
     try {
@@ -77,6 +87,7 @@ module.exports = (client) => {
     // 2. Komutları Yükle
     const commandsPath = path.join(__dirname, 'commands');
     const slashPayload = [];
+    const seenSlashNames = new Set();
 
     if (fs.existsSync(commandsPath)) {
         const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.js'));
@@ -92,9 +103,15 @@ module.exports = (client) => {
             }
 
             if (command.data && command.data.name && typeof command.data.toJSON === 'function') {
-                client.slashCommands.set(command.data.name, command);
-                slashPayload.push(command);
-                console.log(`Slash Komut yüklendi: ${command.data.name}`);
+                const slashName = command.data.name;
+                if (seenSlashNames.has(slashName)) {
+                    console.warn(`[UYARI] Çakışan slash komut atlandı: /${slashName} (${file})`);
+                } else {
+                    seenSlashNames.add(slashName);
+                    client.slashCommands.set(slashName, command);
+                    slashPayload.push(command);
+                    console.log(`Slash Komut yüklendi: ${slashName}`);
+                }
             }
 
             if ('name' in command && 'execute' in command) {
