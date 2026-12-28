@@ -1,97 +1,98 @@
 const { SlashCommandBuilder, PermissionsBitField, ChannelType } = require('discord.js');
 
 module.exports = {
-    // Slash komutu için veri
     data: new SlashCommandBuilder()
         .setName('kapat')
         .setDescription('Belirtilen ticket kanalını kapatır.')
         .addChannelOption(option =>
             option.setName('kanal')
                 .setDescription('Kapatmak istediğiniz kanalı belirtin.')
-                .addChannelTypes(ChannelType.GuildText) // Sadece metin kanallarını gösterir
+                .addChannelTypes(ChannelType.GuildText)
                 .setRequired(true)),
-    
-    // Prefix komutu için ad
+
     name: 'kapat',
-    aliases: ['close', 'ticketkapat'], // Ekstra komut adları
+    aliases: ['close', 'ticketkapat'],
 
-    /**
-     * Hem prefix hem de slash komutları için ana işlevi çalıştırır.
-     * @param {import('discord.js').Interaction|import('discord.js').Message} interactionOrMessage
-     * @param {string[]} [args] - Prefix komutu için argümanlar (isteğe bağlı)
-     */
-    async execute(interactionOrMessage, args) {
-        // Komutun türüne göre yetki kontrolü ve kanal tespiti
-        let member, channelToClose;
+    async execute(interactionOrMessage, args = []) {
+        const isSlash = typeof interactionOrMessage.isChatInputCommand === 'function'
+            && interactionOrMessage.isChatInputCommand();
 
-        if (interactionOrMessage.isChatInputCommand()) {
-            member = interactionOrMessage.member;
+        const member = interactionOrMessage.member;
+        let channelToClose;
+
+        if (isSlash) {
             channelToClose = interactionOrMessage.options.getChannel('kanal');
         } else {
-            member = interactionOrMessage.member;
-            const channelId = args[0];
-            channelToClose = interactionOrMessage.guild.channels.cache.get(channelId) || interactionOrMessage.mentions.channels.first();
+            const rawArg = args?.[0];
+            const channelId = rawArg ? rawArg.replace(/[<#>]/g, '') : null;
+            channelToClose =
+                interactionOrMessage.mentions?.channels?.first() ||
+                (channelId ? interactionOrMessage.guild?.channels.cache.get(channelId) : null);
         }
 
-        // Kullanıcının yetkisi yoksa
-        if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) {
-            const replyMessage = 'Bu komutu kullanabilmek için yönetici yetkisine sahip olmalısınız.';
-            if (interactionOrMessage.isChatInputCommand()) {
-                await interactionOrMessage.reply({ content: replyMessage, ephemeral: true });
-            } else {
-                await interactionOrMessage.channel.send(replyMessage);
+        const sendReply = async (content, ephemeral = false) => {
+            if (isSlash) {
+                if (interactionOrMessage.deferred || interactionOrMessage.replied) {
+                    return interactionOrMessage.followUp({ content, ephemeral }).catch(() => null);
+                }
+                return interactionOrMessage.reply({ content, ephemeral }).catch(() => null);
             }
+            if (interactionOrMessage.channel?.isTextBased?.()) {
+                return interactionOrMessage.channel.send(content).catch(() => null);
+            }
+        };
+
+        if (!member?.permissions?.has(PermissionsBitField.Flags.Administrator)) {
+            await sendReply('Bu komutu kullanabilmek için yönetici yetkisine sahip olmalısınız.', true);
             return;
         }
 
-        // Kanal bulunamadıysa
         if (!channelToClose) {
-            const replyMessage = 'Belirtilen kanal bulunamadı.';
-            if (interactionOrMessage.isChatInputCommand()) {
-                await interactionOrMessage.reply({ content: replyMessage, ephemeral: true });
-            } else {
-                await interactionOrMessage.channel.send(replyMessage);
-            }
+            await sendReply('Belirtilen kanal bulunamadı.', true);
             return;
         }
 
-        // Kanalın adını kontrol et
-        if (!channelToClose.name.startsWith('ticket-')) {
-            const replyMessage = 'Belirttiğiniz kanal bir ticket kanalı gibi görünmüyor.';
-            if (interactionOrMessage.isChatInputCommand()) {
-                await interactionOrMessage.reply({ content: replyMessage, ephemeral: true });
-            } else {
-                await interactionOrMessage.channel.send(replyMessage);
-            }
+        const isTicketChannel =
+            channelToClose.name.startsWith('ticket-') ||
+            channelToClose.name.startsWith('closed-ticket-');
+
+        if (!isTicketChannel) {
+            await sendReply('Belirttiğiniz kanal bir ticket kanalı gibi görünmüyor.', true);
             return;
         }
+
+        const closedName = channelToClose.name;
+        const wasSameChannel = interactionOrMessage.channelId === channelToClose.id;
 
         try {
-            await channelToClose.delete();
-            const replyMessage = `**${channelToClose.name}** adlı ticket kanalı başarıyla kapatıldı.`;
-            if (interactionOrMessage.isChatInputCommand()) {
-                await interactionOrMessage.reply(replyMessage);
-            } else {
-                await interactionOrMessage.channel.send(replyMessage);
-                await interactionOrMessage.delete(); // Prefix komutunda mesajı sil
+            if (isSlash) {
+                await interactionOrMessage.deferReply({ ephemeral: !wasSameChannel }).catch(() => null);
             }
-            console.log(`Kanal ${channelToClose.name} başarıyla kapatıldı.`);
+
+            await channelToClose.delete();
+
+            const successMessage = `**${closedName}** adlı ticket kanalı başarıyla kapatıldı.`;
+            if (isSlash) {
+                if (!wasSameChannel) {
+                    await interactionOrMessage.editReply(successMessage).catch(() => null);
+                }
+            } else if (!wasSameChannel) {
+                await interactionOrMessage.channel?.send(successMessage).catch(() => null);
+                await interactionOrMessage.delete().catch(() => null);
+            }
+
+            console.log(`Kanal ${closedName} başarıyla kapatıldı.`);
         } catch (error) {
-            console.error(`Kanal ${channelToClose.name} kapatılırken bir hata oluştu: ${error}`);
-            const errorMessage = `**${channelToClose.name}** adlı ticket kanalı kapatılırken bir hata oluştu: \`${error.message}\``;
-            if (interactionOrMessage.isChatInputCommand()) {
-                await interactionOrMessage.reply({ content: errorMessage, ephemeral: true });
-            } else {
-                await interactionOrMessage.channel.send(errorMessage);
+            console.error(`Kanal ${closedName} kapatılırken bir hata oluştu: ${error}`);
+            const errorMessage = `**${closedName}** adlı ticket kanalı kapatılırken bir hata oluştu: \`${error.message}\``;
+            if (isSlash && (interactionOrMessage.deferred || interactionOrMessage.replied)) {
+                await interactionOrMessage.editReply(errorMessage).catch(() => null);
+            } else if (!wasSameChannel) {
+                await sendReply(errorMessage, true);
             }
         }
     },
 
-    /**
-     * Slash komut etkileşimlerini işlemek için kullanılan metot.
-     * execute() metodunu çağırır.
-     * @param {import('discord.js').Interaction} interaction 
-     */
     async interact(interaction) {
         await this.execute(interaction);
     },
