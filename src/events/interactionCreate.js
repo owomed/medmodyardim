@@ -1,78 +1,91 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionsBitField, StringSelectMenuBuilder } = require('discord.js');
-const { createWriteStream } = require('fs');
+const {
+    EmbedBuilder,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    ChannelType,
+    PermissionsBitField
+} = require('discord.js');
+const { createWriteStream, mkdirSync } = require('fs');
 
-// Rol komutlarınızı import edin
 const colorRolesCommand = require('../commands/colorRoles');
 const infoRolesCommand = require('../commands/infoRoles');
 
-let ticketCounter = 1; // Ticket sayacı (bot her başlatıldığında 1'e sıfırlanır)
+let ticketCounter = 1;
 
-module.exports = async (client, interaction) => {
+async function safeReply(interaction, payload) {
+    if (interaction.replied || interaction.deferred) {
+        return interaction.followUp(payload).catch(() => null);
+    }
+    return interaction.reply(payload).catch(() => null);
+}
 
-    // ✅ HATA KONTROLÜ: interaction nesnesinin tanımlı olduğundan emin ol
+module.exports = async (clientOrInteraction, maybeInteraction) => {
+    // Hem (client, interaction) hem yanlışlıkla (interaction) çağrılmasına karşı koruma
+    const interaction = maybeInteraction ?? (clientOrInteraction?.user ? clientOrInteraction : null);
+    const client = maybeInteraction ? clientOrInteraction : interaction?.client;
+
     if (!interaction) {
         console.error('[HATA] interactionCreate eventi, tanımsız bir etkileşimle tetiklendi.');
-        return; // İşlemi durdur
+        return;
     }
 
-    // --- ÖNCELİK 1: Sadece Slash Komut Etkileşimlerini İşle
-    if (interaction.isCommand()) {
-        // İki farklı koleksiyon adını da kontrol ediyoruz, böylece komutlar doğru bulunuyor.
-        const command = client.slashCommands?.get(interaction.commandName) || client.commands?.get(interaction.commandName);
+    // --- ÖNCELİK 1: Slash / Chat Input Komutları ---
+    if (interaction.isChatInputCommand() || interaction.isCommand()) {
+        const command =
+            client?.slashCommands?.get(interaction.commandName) ||
+            client?.commands?.get(interaction.commandName);
 
         if (!command) {
             console.error(`[HATA] ${interaction.commandName} adında bir komut bulunamadı.`);
-            await interaction.reply({ content: 'Bu komutu çalıştırırken bir hata oluştu!', ephemeral: true });
+            await safeReply(interaction, { content: 'Bu komutu çalıştırırken bir hata oluştu!', ephemeral: true });
             return;
         }
 
         try {
-            // Komut dosyasında 'interact' metodu varsa onu, yoksa 'execute' metodunu çalıştır
-            if (command.interact) {
+            if (typeof command.interact === 'function') {
                 await command.interact(interaction);
-            } else if (command.execute) {
+            } else if (typeof command.execute === 'function') {
                 await command.execute(interaction);
             } else {
                 console.error(`[UYARI] ${interaction.commandName} komut dosyasında 'interact' veya 'execute' metotları bulunamadı.`);
-                await interaction.reply({ content: 'Bu komutu çalıştıramıyorum, geliştirici ile iletişime geçin.', ephemeral: true });
+                await safeReply(interaction, { content: 'Bu komutu çalıştıramıyorum, geliştirici ile iletişime geçin.', ephemeral: true });
             }
         } catch (error) {
             console.error(error);
-            await interaction.reply({ content: 'Bu komutu çalıştırırken bir hata oluştu!', ephemeral: true });
+            await safeReply(interaction, { content: 'Bu komutu çalıştırırken bir hata oluştu!', ephemeral: true });
         }
-        return; // İşlem tamamlandı, diğer kontrollere geçmeye gerek yok
+        return;
     }
 
-    // --- ÖNCELİK 2: Diğer Etkileşimleri (Select Menu veya Button) İşle
-    if (!interaction.isSelectMenu() && !interaction.isButton()) {
+    // --- ÖNCELİK 2: Select Menu ve Button Etkileşimleri ---
+    if (!interaction.isAnySelectMenu() && !interaction.isButton()) {
         return;
     }
 
     const customId = interaction.customId;
-    const req = customId.split('_')[0]; // Ticket sistemi customId'lerinin ilk kısmını alır
+    const req = customId.split('_')[0];
 
-    // --- SELECT MENU Etkileşimlerini İşle (Rol Alma Menüleri) ---
-    if (interaction.isSelectMenu()) {
-        // Renk rolü etkileşimini işle
+    // --- SELECT MENU ---
+    if (interaction.isStringSelectMenu()) {
         if (customId === 'colorSelect') {
             await colorRolesCommand.handleInteraction(client, interaction);
             return;
         }
 
-        // Bilgi rolü etkileşimini işle
         if (customId === 'BilgiSelect') {
             await infoRolesCommand.handleInteraction(client, interaction);
             return;
         }
     }
 
-    // --- BUTON Etkileşimlerini İşle (Ticket Sistemi Butonları) ---
+    // --- BUTTON (Ticket Sistemi) ---
     if (interaction.isButton()) {
-        const categoryId = '1268509251911811175'; // Ticket Kategori ID'si
+        const categoryId = '1268509251911811175';
 
         switch (req) {
             case 'createTicket': {
-                client.emit('ticketsLogs', req, interaction.guild, interaction.user); // interaction.member.user yerine interaction.user
+                client?.emit('ticketsLogs', req, interaction.guild, interaction.user);
 
                 const existingTicket = interaction.guild.channels.cache.find(
                     c => c.type === ChannelType.GuildText &&
@@ -82,7 +95,7 @@ module.exports = async (client, interaction) => {
                 );
 
                 if (existingTicket) {
-                    return interaction.reply({ content: `Zaten açık bir biletiniz var: <#${existingTicket.id}>`, ephemeral: true });
+                    return safeReply(interaction, { content: `Zaten açık bir biletiniz var: <#${existingTicket.id}>`, ephemeral: true });
                 }
 
                 const channel = await interaction.guild.channels.create({
@@ -121,13 +134,14 @@ module.exports = async (client, interaction) => {
 
                 const row = new ActionRowBuilder().addComponents(closeButton);
 
-                return interaction.reply({ content: `Biletiniz Açıldı <#${channel.id}> ✅`, components: [row], ephemeral: true });
+                return safeReply(interaction, { content: `Biletiniz Açıldı <#${channel.id}> ✅`, components: [row], ephemeral: true });
             }
 
             case 'closeTicket': {
                 const userId = customId.split('_')[1];
-                client.emit('ticketsLogs', req, interaction.guild, interaction.user);
+                client?.emit('ticketsLogs', req, interaction.guild, interaction.user);
                 const channel = interaction.guild.channels.cache.get(interaction.channelId);
+                if (!channel) return safeReply(interaction, { content: 'Kanal bulunamadı.', ephemeral: true });
 
                 await channel.edit({
                     permissionOverwrites: [
@@ -136,7 +150,7 @@ module.exports = async (client, interaction) => {
                             deny: [PermissionsBitField.Flags.ViewChannel]
                         },
                         {
-                            id: userId, // Bilet sahibine VIEW_CHANNEL iznini kapat
+                            id: userId,
                             deny: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles]
                         },
                         {
@@ -144,7 +158,7 @@ module.exports = async (client, interaction) => {
                             allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles]
                         }
                     ],
-                    name: `closed-${channel.name}`
+                    name: channel.name.startsWith('closed-') ? channel.name : `closed-${channel.name}`
                 });
 
                 const ticketEmbed = new EmbedBuilder()
@@ -157,13 +171,14 @@ module.exports = async (client, interaction) => {
                 const deleteButton = new ButtonBuilder().setStyle(ButtonStyle.Danger).setLabel('Bu bileti sil').setCustomId('deleteTicket');
                 const row = new ActionRowBuilder().addComponents(reopenButton, saveButton, deleteButton);
 
-                return interaction.reply({ embeds: [ticketEmbed], components: [row] });
+                return safeReply(interaction, { embeds: [ticketEmbed], components: [row] });
             }
 
             case 'reopenTicket': {
                 const userId = customId.split('_')[1];
-                client.emit('ticketsLogs', req, interaction.guild, interaction.user);
+                client?.emit('ticketsLogs', req, interaction.guild, interaction.user);
                 const channel = interaction.guild.channels.cache.get(interaction.channelId);
+                if (!channel) return safeReply(interaction, { content: 'Kanal bulunamadı.', ephemeral: true });
 
                 await channel.edit({
                     permissionOverwrites: [
@@ -172,7 +187,7 @@ module.exports = async (client, interaction) => {
                             deny: [PermissionsBitField.Flags.ViewChannel]
                         },
                         {
-                            id: userId, // Bilet sahibine tekrar izin ver
+                            id: userId,
                             allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles]
                         },
                         {
@@ -185,25 +200,27 @@ module.exports = async (client, interaction) => {
 
                 const ticketEmbed = new EmbedBuilder()
                     .setColor('Green')
-                    .setAuthor({ name: `Bilet yeniden açıldı ✅` })
+                    .setAuthor({ name: 'Bilet yeniden açıldı ✅' })
                     .setDescription('*Mevcut bileti kapatmak için aşağıdaki butona tıklayın, dikkat geri dönemeyeceksiniz!*');
 
                 const closeButton = new ButtonBuilder().setStyle(ButtonStyle.Danger).setLabel('Bu bileti kapat').setCustomId(`closeTicket_${userId}`);
                 const row = new ActionRowBuilder().addComponents(closeButton);
 
-                return interaction.reply({ embeds: [ticketEmbed], components: [row] });
+                return safeReply(interaction, { embeds: [ticketEmbed], components: [row] });
             }
 
             case 'deleteTicket': {
-                client.emit('ticketsLogs', req, interaction.guild, interaction.user);
+                client?.emit('ticketsLogs', req, interaction.guild, interaction.user);
                 const channel = interaction.guild.channels.cache.get(interaction.channelId);
+                if (!channel) return safeReply(interaction, { content: 'Kanal bulunamadı.', ephemeral: true });
                 return channel.delete();
             }
 
             case 'saveTicket': {
                 const userId = customId.split('_')[1];
-                client.emit('ticketsLogs', req, interaction.guild, interaction.user);
+                client?.emit('ticketsLogs', req, interaction.guild, interaction.user);
                 const channel = interaction.guild.channels.cache.get(interaction.channelId);
+                if (!channel) return safeReply(interaction, { content: 'Kanal bulunamadı.', ephemeral: true });
 
                 await interaction.deferReply({ ephemeral: true });
 
@@ -214,10 +231,11 @@ module.exports = async (client, interaction) => {
                     return `${date} - ${user} : ${m.attachments.size > 0 ? m.attachments.first().proxyURL : m.content}`;
                 }).reverse().join('\n');
 
-                const fileContent = ticketMessages.length > 0 ?
-                    `Kullanıcı bileti ${userId} (channel #${channel.name})\n\n${ticketMessages}\n\nLogs ${new Date().toLocaleString()}` :
-                    `Bu bilette mesaj yok.`;
+                const fileContent = ticketMessages.length > 0
+                    ? `Kullanıcı bileti ${userId} (channel #${channel.name})\n\n${ticketMessages}\n\nLogs ${new Date().toLocaleString()}`
+                    : 'Bu bilette mesaj yok.';
 
+                mkdirSync('./data', { recursive: true });
                 const ticketID = Date.now();
                 const fileName = `./data/ticket-${ticketID}.txt`;
 
