@@ -45,4 +45,18 @@ module.exports = {
         '❔': '1247620556082384989',
 
         },
+    // Başvuru ve Üst Yetkili Görüşme Sistemi
+    APPLICATION_CONFIG: {
+        staffRoleId: '1243478734078742579',
+        requiredRoles: ['1243478734078742579', '1216094391060529393', '1188389290292551740'],
+        resultChannelId: '1277638999464214558',
+        yetkiliChannelId: '1268544826727600168',
+        helperChannelId: '1268544982768160788',
+        approvedEmoji: '<:med_onaylandi:1284130169417764907>',
+        rejectedEmoji: '<:med_reddedildi:1284130046902145095>',
+    },
+    GORUSME_CONFIG: {
+        categoryId: '1268509251911811175',
+        staffRoleId: '1236317902295138304',
+    },
 };
