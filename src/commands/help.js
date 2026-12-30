@@ -3,7 +3,8 @@ const {
     StringSelectMenuBuilder,
     SlashCommandBuilder,
     EmbedBuilder,
-    ChannelType
+    ChannelType,
+    ComponentType
 } = require('discord.js');
 
 const slashCommandData = new SlashCommandBuilder()
@@ -16,38 +17,44 @@ async function runHelp(client, source, isSlash) {
 
     if (client?.slashCommands) {
         for (const [name, cmd] of client.slashCommands.entries()) {
-            allCommands.set(name, cmd);
+            allCommands.set(String(name), cmd);
         }
     }
     if (client?.commands) {
         for (const [name, cmd] of client.commands.entries()) {
-            if (!allCommands.has(name)) {
-                allCommands.set(name, cmd);
+            const key = String(name);
+            if (!allCommands.has(key)) {
+                allCommands.set(key, cmd);
             }
         }
     }
 
-    const validCommands = Array.from(allCommands.values()).filter(
-        cmd => (cmd.data && cmd.data.description) || cmd.name
-    );
+    const commandOptions = [];
+    const usedValues = new Set();
 
-    const commandOptions = validCommands.slice(0, 25).map(command => {
-        const commandName = command.data ? command.data.name : command.name;
-        const commandDescription =
-            (command.data && command.data.description) ||
-            command.description ||
-            'Açıklama yok.';
+    for (const [key, command] of allCommands.entries()) {
+        if (commandOptions.length >= 25) break;
 
-        return {
-            label: commandName.slice(0, 100),
-            description: commandDescription.slice(0, 100),
-            value: commandName.slice(0, 100)
-        };
-    });
+        const rawName = (command?.data?.name || command?.name || key || '').toString().trim();
+        if (!rawName || usedValues.has(rawName)) continue;
+        usedValues.add(rawName);
+
+        const rawDesc = (
+            command?.data?.description ||
+            command?.description ||
+            'Açıklama yok.'
+        ).toString().trim() || 'Açıklama yok.';
+
+        commandOptions.push({
+            label: rawName.slice(0, 100),
+            description: rawDesc.slice(0, 100),
+            value: rawName.slice(0, 100)
+        });
+    }
 
     if (commandOptions.length === 0) {
         const payload = { content: 'Yardım menüsü için komut bulunamadı.', flags: 64 };
-        return isSlash ? source.reply(payload) : source.reply(payload).catch(() => null);
+        return source.reply(payload).catch(() => null);
     }
 
     const embed = new EmbedBuilder()
@@ -68,27 +75,40 @@ async function runHelp(client, source, isSlash) {
     let sentMessage;
     try {
         if (isSlash) {
-            sentMessage = await source.reply({ embeds: [embed], components: [row], fetchReply: true });
+            await source.reply({ embeds: [embed], components: [row] });
+            sentMessage = await source.fetchReply();
         } else {
             sentMessage = await source.reply({ embeds: [embed], components: [row] });
         }
     } catch (error) {
-        console.error('Yardım menüsü gönderilirken hata oluştu:', error);
+        console.error('[HELP] Yardım menüsü gönderilirken hata oluştu:', error);
+        if (isSlash && !source.replied && !source.deferred) {
+            await source.reply({ content: 'Yardım menüsü gönderilemedi.', flags: 64 }).catch(() => null);
+        }
         return;
     }
+
+    if (!sentMessage) return;
 
     const filter = i => i.customId === 'select_commands' && i.user.id === user.id;
 
     try {
         const collector = sentMessage.createMessageComponentCollector({
+            componentType: ComponentType.StringSelect,
             filter,
             time: 60000
         });
 
         collector.on('collect', async i => {
-            const selectedCommand = allCommands.get(i.values[0]);
+            const selectedName = i.values[0];
+            const selectedCommand =
+                allCommands.get(selectedName) ||
+                Array.from(allCommands.values()).find(
+                    c => c?.data?.name === selectedName || c?.name === selectedName
+                );
+
             if (!selectedCommand) {
-                return i.reply({ content: 'Seçilen komut bulunamadı.', flags: 64 });
+                return i.reply({ content: 'Seçilen komut bulunamadı.', flags: 64 }).catch(() => null);
             }
 
             const cmdName = selectedCommand.data ? selectedCommand.data.name : selectedCommand.name;
@@ -105,10 +125,10 @@ async function runHelp(client, source, isSlash) {
                 .setDescription(`**Komut:** ${cmdName}\n**Açıklama:** ${cmdDesc}${aliases}`)
                 .setColor(0x00ff00);
 
-            await i.reply({ embeds: [infoEmbed], flags: 64 });
+            await i.reply({ embeds: [infoEmbed], flags: 64 }).catch(() => null);
         });
     } catch (error) {
-        console.error('Help collector hatası:', error);
+        console.error('[HELP] Collector hatası:', error);
     }
 }
 
