@@ -51,6 +51,13 @@ module.exports = {
         : source.reply(msg).catch(() => null);
     }
 
+    const guild = source.guild || channel.guild;
+    const footerData = { text: 'MED | Görevli Alım' };
+    const guildIcon = guild?.iconURL();
+    if (guildIcon) {
+      footerData.iconURL = guildIcon;
+    }
+
     const embed = new EmbedBuilder()
       .setTitle('Görevli Başvurusu')
       .setThumbnail('https://cdn-icons-png.flaticon.com/512/1614/1614997.png')
@@ -58,16 +65,18 @@ module.exports = {
         '• **Personel Başvurusu Yapmak İstiyorsanız Butona Tıklayabilirsiniz!**\n  ◦ Bilgileri Okumadan Başvuru Yapmayınız.'
       )
       .setColor('#4f640b')
-      .setFooter({url: guild.iconURL() , text: 'MED | Görevli Alım' });
+      .setFooter(footerData);
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('yetkiliBaşvuru')
-        .setLabel(' <:med_yetki:1235236274676437032> Yetkili Başvuru')
+        .setLabel('Yetkili Başvuru')
+        .setEmoji({ id: '1235236274676437032', name: 'med_yetki' })
         .setStyle(ButtonStyle.Success),
       new ButtonBuilder()
         .setCustomId('helperBaşvuru')
-        .setLabel(' <:owo:1235316485942022185> Helper Başvuru')
+        .setLabel('Helper Başvuru')
+        .setEmoji({ id: '1235316485942022185', name: 'owo' })
         .setStyle(ButtonStyle.Primary)
     );
 
