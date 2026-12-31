@@ -420,8 +420,8 @@ async function handleResultButtons(interaction, client) {
 
     const applicantId = customId.split('-').pop();
     const isApproved = customId.startsWith('onayla');
-    const approvedEmoji = client?.config?.APPLICATION_CONFIG?.approvedEmoji || '<:med_onaylandi:1284130169417764907>';
-    const rejectedEmoji = client?.config?.APPLICATION_CONFIG?.rejectedEmoji || '<:med_reddedildi:1284130046902145095>';
+    const approvedEmoji = client?.config?.APPLICATION_CONFIG?.approvedEmoji || '<:med_onaylandi:1588258407167823962>';
+    const rejectedEmoji = client?.config?.APPLICATION_CONFIG?.rejectedEmoji || '<:med_reddedildi:1588258715906080918>';
     const statusText = isApproved ? `onaylandı ${approvedEmoji}` : `reddedildi ${rejectedEmoji}`;
 
     const finalEmbed = new EmbedBuilder()
