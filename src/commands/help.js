@@ -60,7 +60,7 @@ async function runHelp(client, source, isSlash) {
     const embed = new EmbedBuilder()
         .setTitle('MED Mod Yardım — Komut Menüsü')
         .setDescription(
-            'Moderasyon, yardım, bilet ve başvuru/görüşme sistemleri tek botta birleşti. Detay görmek için aşağıdan bir komut seçin.'
+            'Moderasyon, yardım, bilet ve başvuru/görüşme sistemleri tek bir botta. Detay görmek için aşağıdan bir komut seçin.'
         )
         .setColor(0x00ff00)
         .setTimestamp();
