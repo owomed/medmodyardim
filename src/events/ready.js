@@ -13,8 +13,8 @@ module.exports = async client => {
    function setStatus() {
     // Sadece bu listedeki tırnak içi yazıları değiştirmen yeterli:
     const durumlar = [
-        { type: ActivityType.Custom, name: 'Custom Status', state: 'OwO MED :(' },
-        { type: ActivityType.Custom, name: 'Custom Status', state: 'Mutlu yıllar diler!' },
+        { type: ActivityType.Custom, name: 'Custom Status', state: 'OwO MED' },
+        { type: ActivityType.Custom, name: 'Custom Status', state: 'Mutlu yıllar diler' },
         { name: 'Mutlu yıllar diler', state: 'OwO 🧡 MED ile ilgileniyor', type: ActivityType.Custom }
     ];
 
