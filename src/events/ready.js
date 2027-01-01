@@ -1,6 +1,6 @@
 // src/events/ready.js - Senkronizasyon Bloğu Kaldırıldı.
 
-const { ChannelType } = require('discord.js');
+const { ChannelType, ActivityType } = require('discord.js');
 const chalk = require('chalk');
 const moment = require('moment');
 const { joinVoiceChannel, getVoiceConnection } = require('@discordjs/voice');
@@ -10,11 +10,33 @@ module.exports = async client => {
     console.log(chalk.greenBright(`[${moment().format('YYYY-MM-DD HH:mm:ss')}] Bot Aktif. Komutlar yüklendi!`));
     console.log(chalk.greenBright(`[${moment().format('YYYY-MM-DD HH:mm:ss')}] ${client.user.tag} olarak ${client.guilds.cache.size} sunucuya hizmet veriliyor!`));
 
-    client.user.setStatus("dnd");
-    client.user.setActivity({
-        name: 'OwO MED :( ',
-        type: 4,
+   function setStatus() {
+    // Sadece bu listedeki tırnak içi yazıları değiştirmen yeterli:
+    const durumlar = [
+        { type: ActivityType.Custom, name: 'Custom Status', state: 'OwO MED :(' },
+        { type: ActivityType.Custom, name: 'Custom Status', state: 'Mutlu yıllar diler!' },
+        { name: 'Mutlu yıllar diler', state: 'OwO 🧡 MED ile ilgileniyor', type: ActivityType.Custom }
+    ];
+
+    let sira = 0;
+
+    // Bot açıldığı an ilkini gösterir
+    client.user.setPresence({
+        status: 'dnd', // 'online' (yeşil), 'idle' (sarı), 'dnd' (kırmızı)
+        activities: [durumlar[sira]],
     });
+
+    // Her 15 saniyede bir sıradakine geçer
+    setInterval(() => {
+        sira = (sira + 1) % durumlar.length;
+        client.user.setPresence({
+            status: 'dnd',
+            activities: [durumlar[sira]],
+        });
+    }, 15000); // 15000 = 15 saniye (30 saniye için 30000 yaz)
+}
+
+    setStatus();
 
     // --- SES KANALINA BAĞLANMA (Değişiklik yapılmadı) ---
     const guildId = client.config.GUILD_ID || '788355812774903809';
